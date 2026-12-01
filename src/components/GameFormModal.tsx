@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { GENRES, GRADES, PLATFORMS, SCORE_OPTIONS } from '../constants'
+import { GENRES, GRADES, PLATFORM_GROUPS, SCORE_OPTIONS } from '../constants'
 import type { Game, GameDraft } from '../types'
 import { CoverPickerModal } from './CoverPickerModal'
 import {
@@ -198,7 +198,8 @@ export function GameFormModal({
                   ariaLabel="游戏平台"
                   value={draft.platform}
                   onChange={(v) => setDraft((d) => ({ ...d, platform: v }))}
-                  options={[{ value: '', label: '未选择' }, ...PLATFORMS.map((p) => ({ value: p, label: p }))]}
+                  options={[{ value: '', label: '未选择' }]}
+                  groups={PLATFORM_GROUPS}
                 />
               </div>
               <div>
@@ -307,6 +308,7 @@ export function GameFormModal({
       <CoverPickerModal
         open={pickerOpen && open}
         gameName={draft.name || game?.name || ''}
+        platform={draft.platform}
         currentCover={draft.cover}
         onClose={() => setPickerOpen(false)}
         onPick={(file) => {

@@ -29,7 +29,7 @@ GameShelf is **not** a game database, **not** a launcher, **not** a social netwo
 | --- | --- |
 | Title | Free text, Chinese or English — whatever you type is what gets saved |
 | Cover | Picked from **Baidu Image Search**, downloaded and stored locally |
-| Platform | PC, PS5, PS4, PS3, PS2, PS1, Switch, Switch 2, Xbox Series X/S, Xbox One, Xbox 360, iOS, Android, Other |
+| Platform | 39 platforms in 8 groups: PC / DOS / PC-98 / MSX / Amiga · FC / SFC / N64 / NGC / Wii / Wii U / Switch / Switch 2 · GB / GBC / GBA / NDS / 3DS · MD / SS / DC / GG · PS1–PS5 / PSP / PSV · Xbox / 360 / One / Series X/S · Arcade / NEOGEO · iOS / Android / Other |
 | Genre | RPG, ARPG, JRPG, Action, Action-Adventure, Open World, FPS, TPS, Strategy, Simulation, Survival-Crafting, Roguelike, Racing, Sports, Fighting, Puzzle, Rhythm, Visual Novel, Adventure, Other |
 | Score | 0–10 in 0.5 steps; unrated stays "unrated" (never silently 0) |
 | Grade | S / A / B / C / D, chosen by hand, fully independent from the score |
@@ -38,17 +38,18 @@ GameShelf is **not** a game database, **not** a launcher, **not** a social netwo
 
 Nothing about publishers, release dates, playtime, achievements, tags, wishlists, friends, or Steam sync — on purpose.
 
-### Three screens
+### Four screens
 
-- **Library** — a 2:3 cover wall. Instant name search, combinable filters (platform, genre, score range, grade, completion), five sort modes including your own manual ranking. Click a card for the full record.
-- **My Ranking** — S/A/B/C/D groups. Drag a cover inside a group to reorder; the order is saved automatically. Change a game's grade and it moves to the end of its new group.
+- **Library** — a 2:3 cover wall in three cover sizes (small / medium / large). Instant name search, combinable filters (platform, genre, score range, grade, completion), five sort modes including your own manual ranking. Click a card for the full record.
+- **My Ranking** — two live modes: **by grade** (S/A/B/C/D groups) and **by score** (0.5-point tiers from 10.0 downwards). Drag a card onto another group to change its grade, or onto another score tier to rewrite its score; drag inside a group to reorder. Everything saves on drop. Same filters as the library, plus **Add game** without leaving the page.
+- **Data board** — KPI cards, grade / platform / genre / score distribution, a 12-month acquisition rhythm, best score, latest additions, missing-cover worklist, and completeness.
 - **Data** — JSON backup (covers embedded as Base64), JSON restore (merge or overwrite), CSV export for Excel, plus the real storage paths with one-click open.
 
 ### Covers come from Baidu, and only Baidu
 
-The cover picker runs a real Baidu Image Search inside a hidden Electron window (no cross-origin problem, no fabricated placeholder data), shows the actual results in a 2:3 grid, and lets you **right-click any image → "Set as current cover"**. The image is then downloaded, re-encoded to JPEG (max edge 900px) and written into `covers/`, so the original URL going dead changes nothing.
+The cover picker runs a real Baidu Image Search inside the app. The default keyword is **game name + platform + game cover**, and results are shown in a 2:3 grid. **Hover any image → a gold "Set as cover" button appears → one click sets it.** The image is then downloaded, re-encoded to JPEG (max edge 900px) and written into `covers/`, so the original URL going dead changes nothing.
 
-There is also a **"Pick in webpage"** mode: a real Baidu Images browser window opens, and right-clicking any image there sends it back to the form and saves it the same way.
+There is also a **"Pick in webpage"** mode: a real Baidu Images browser window opens, and hovering an image there summons the same floating "Set as cover" button, which sends the pick straight back to the form.
 
 No SteamGridDB, IGDB, RAWG, or Steam API is involved anywhere in this project.
 
@@ -70,7 +71,11 @@ npm start
 
 Or just double-click `start-windows.bat` — it installs dependencies on first run (with a China-friendly Electron mirror), then builds and launches every time. Node.js 18+ required.
 
-Optional packaging: `npm run dist` → `release/mac-arm64/GameShelf.app` (or `release/win-unpacked/` on Windows).
+**Windows installer (no build, no console window)**
+
+Download `GameShelf-Setup-x.y.z.exe` from [Releases](https://github.com/stan-hypnos/gameshelf/releases), run it once, then launch from the desktop / Start-menu shortcut. User data lives in `%APPDATA%\GameShelf`, so reinstalling or upgrading never touches your library.
+
+Optional packaging from source: `npm run dist` → `release/mac-arm64/GameShelf.app` (or `release/win-unpacked/` on Windows).
 
 ### Where your data lives
 
@@ -120,7 +125,7 @@ GameShelf **不是**游戏数据库，**不是**启动器，**不是**社区。�
 | --- | --- |
 | 游戏名称 | 自由文本，中英文随意，输入什么就存什么 |
 | 游戏封面 | 来自**百度图片**，选中后下载并保存到本地 |
-| 游戏平台 | PC、PS5、PS4、PS3、PS2、PS1、Switch、Switch 2、Xbox Series X/S、Xbox One、Xbox 360、iOS、Android、其他 |
+| 游戏平台 | 39 个平台分 8 组：PC / DOS / PC-98 / MSX / Amiga · FC / SFC / N64 / NGC / Wii / Wii U / Switch / Switch 2 · GB / GBC / GBA / NDS / 3DS · MD / SS / DC / GG · PS1–PS5 / PSP / PSV · Xbox / 360 / One / Series X/S · 街机 / NEOGEO · iOS / Android / 其他 |
 | 游戏类型 | RPG、ARPG、JRPG、动作、动作冒险、开放世界、FPS、TPS、策略、模拟经营、生存建造、Roguelike、竞速、体育、格斗、解谜、音乐节奏、视觉小说、冒险、其他 |
 | 个人评分 | 0～10 分，0.5 递增；没评分就显示「未评分」，绝不默认 0 分 |
 | 个人等级 | S / A / B / C / D，必须手动选，和评分完全独立，不自动换算 |
@@ -129,17 +134,18 @@ GameShelf **不是**游戏数据库，**不是**启动器，**不是**社区。�
 
 没有开发商、发行日期、时长、成就、标签、收藏夹、好友、Steam 同步——这是刻意的。
 
-### 三个页面
+### 四个页面
 
-- **游戏库**：2:3 封面墙。名称即时搜索，平台/类型/评分区间/等级/通关状态可自由组合筛选，五种排序（含自定义排名）。点卡片看完整记录。
-- **我的排行**：S/A/B/C/D 分组展示。组内拖动封面即可调整先后顺序，松手自动保存；改了等级会自动进入新分组末尾。
+- **游戏库**：2:3 封面墙，封面支持小/中/大三档。名称即时搜索，平台/类型/评分区间/等级/通关状态可自由组合筛选，五种排序（含自定义排名）。点卡片看完整记录。
+- **我的排行**：两种实时模式——**按等级**（S/A/B/C/D 分组）和**按分数**（0.5 分一档，从 10.0 往下）。把卡片拖到别的分组就改等级，拖到别的分数档就改评分，组内拖动改先后，松手即写库。自带与游戏库相同的筛选，还能**直接在排行页添加游戏**。
+- **数据看板**：KPI 概览、等级/平台/类型/评分区间分布、近 12 个月收录节奏、最高分 / 最近收录 / 待补封面、资料完整度。
 - **数据管理**：JSON 备份（封面以 Base64 内嵌）、JSON 恢复（合并或覆盖）、CSV 导出，并显示真实存储路径、可一键打开。
 
 ### 封面只从百度来
 
-选图面板在隐藏的 Electron 窗口里执行真实的百度图片搜索（因此没有跨域问题，也不会用假数据凑数），2:3 网格展示真实结果，**右键任意一张 → 「设为当前游戏封面」**。选中后下载图片、转存为 JPEG（最长边 900px）写入本地 `covers/`，原链接失效也不影响显示。
+选图面板在应用内执行真实的百度图片搜索，默认关键词是**游戏名 + 平台名 + 游戏封面**，2:3 网格展示真实结果。**鼠标悬停在任意图片上会浮出金色「设为封面」按钮，点一下即完成设置。** 选中后下载图片、转存为 JPEG（最长边 900px）写入本地 `covers/`，原链接失效也不影响显示。
 
-另有**「网页中挑选」**模式：打开真实的百度图片网页窗口，在网页里右键任意图片，同样会回传并保存为封面。
+另有**「网页中挑选」**模式：打开真实的百度图片网页窗口，悬停图片同样浮出「设为封面」按钮，点一下就把图回传并保存。
 
 项目里没有 SteamGridDB、IGDB、RAWG、Steam API 的任何代码。
 
@@ -161,7 +167,11 @@ npm start
 
 或者直接双击 `start-windows.bat`：首次自动装依赖（已配置国内 Electron 镜像），之后每次双击都会构建并启动。需要 Node.js 18+。
 
-需要安装包时：`npm run dist` → `release/mac-arm64/GameShelf.app`（Windows 上为 `release/win-unpacked/`）。
+**Windows 安装包（免构建、无黑窗）**
+
+从 [Releases](https://github.com/stan-hypnos/gameshelf/releases) 下载 `GameShelf-Setup-x.y.z.exe`，装一次，之后直接用桌面/开始菜单快捷方式启动。数据在 `%APPDATA%\GameShelf`，覆盖安装、升级都不会动你的游戏库。
+
+需要自己打包时：`npm run dist` → `release/mac-arm64/GameShelf.app`（Windows 上为 `release/win-unpacked/`）。
 
 ### 数据在哪
 

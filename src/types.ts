@@ -30,7 +30,10 @@ export interface GameDraft {
   thoughts: string
 }
 
-export type PageKey = 'library' | 'ranking' | 'data'
+export type PageKey = 'library' | 'ranking' | 'stats' | 'data'
+
+/** 封面密度：小图（一屏看最多）/ 中图 / 大图 */
+export type Density = 'sm' | 'md' | 'lg'
 
 export type SortKey = 'recent' | 'name' | 'scoreDesc' | 'scoreAsc' | 'grade' | 'custom'
 

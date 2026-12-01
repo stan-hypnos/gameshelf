@@ -6,6 +6,7 @@ import { useLibrary } from './lib/useLibrary'
 import { DataPage } from './pages/DataPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { RankingPage } from './pages/RankingPage'
+import { StatsPage } from './pages/StatsPage'
 import type { Game, GameDraft, PageKey } from './types'
 
 const IS_MAC = typeof window !== 'undefined' && window.api?.platform === 'darwin'
@@ -13,6 +14,7 @@ const IS_MAC = typeof window !== 'undefined' && window.api?.platform === 'darwin
 const TABS: { key: PageKey; label: string }[] = [
   { key: 'library', label: '游戏库' },
   { key: 'ranking', label: '我的排行' },
+  { key: 'stats', label: '数据看板' },
   { key: 'data', label: '数据管理' },
 ]
 
@@ -114,14 +116,26 @@ export default function App() {
         {page === 'ranking' ? (
           <RankingPage
             games={lib.games}
+            ready={lib.ready}
             onOpen={setDetailId}
+            onAdd={() => setForm({ mode: 'new' })}
             onReorder={lib.setGradeOrder}
+            onMoveGrade={lib.moveGameToGrade}
+            onSetScore={lib.setGameScore}
             notify={notify}
           />
         ) : null}
 
         {page === 'data' ? (
           <DataPage games={lib.games} importGames={lib.importGames} notify={notify} />
+        ) : null}
+
+        {page === 'stats' ? (
+          <StatsPage
+            games={lib.games}
+            onOpen={setDetailId}
+            onAdd={() => setForm({ mode: 'new' })}
+          />
         ) : null}
       </main>
 

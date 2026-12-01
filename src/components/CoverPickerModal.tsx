@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { CoverResult } from '../types'
-import { Button, Cover, IconCheck, IconExternal, IconSearch, Modal } from './ui'
+import { Button, Cover, IconExternal, IconSearch, Modal } from './ui'
 
 const thumbCache = new Map<string, string>()
+
+/** 默认关键词：游戏名 + 平台名 + 游戏封面，三者都要才搜得准 */
+function defaultKeyword(name: string, platform?: string): string {
+  return [name.trim(), (platform || '').trim(), '游戏封面'].filter(Boolean).join(' ')
+}
 
 function Thumb({ item }: { item: CoverResult }) {
   const [src, setSrc] = useState<string | null>(thumbCache.get(item.thumb) ?? null)
@@ -52,6 +57,7 @@ function Thumb({ item }: { item: CoverResult }) {
 export function CoverPickerModal({
   open,
   gameName,
+  platform,
   currentCover,
   onClose,
   onPick,
@@ -59,6 +65,7 @@ export function CoverPickerModal({
 }: {
   open: boolean
   gameName: string
+  platform?: string
   currentCover: string | null
   onClose: () => void
   onPick: (file: string) => void
@@ -71,7 +78,6 @@ export function CoverPickerModal({
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; item: CoverResult } | null>(null)
   const [applying, setApplying] = useState<string | null>(null)
 
   async function runSearch(kw: string, targetPage: number, append: boolean) {
@@ -110,19 +116,17 @@ export function CoverPickerModal({
 
   useEffect(() => {
     if (!open) return
-    const kw = gameName.trim()
+    const kw = defaultKeyword(gameName, platform)
     setKeyword(kw)
     setResults([])
     setPage(0)
     setError(null)
-    setMenu(null)
-    if (kw) runSearch(kw, 0, false)
+    if (gameName.trim()) runSearch(kw, 0, false)
     else setError('先填写游戏名称，再搜索封面')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, gameName])
+  }, [open, gameName, platform])
 
   const applyCover = async (item: CoverResult) => {
-    setMenu(null)
     if (!window.api || applying) return
     setApplying(item.full || item.thumb)
     const r = await window.api.saveCoverFromUrl(item.full || item.thumb)
@@ -140,7 +144,7 @@ export function CoverPickerModal({
         <div className="min-w-0">
           <h2 className="text-[15.5px] font-semibold">百度图片搜索封面</h2>
           <p className="mt-0.5 truncate text-[11.5px] text-muted">
-            搜索结果来自百度图片，右键点击图片可设为封面
+            搜索结果来自百度图片，鼠标移到图片上点「设为封面」，一步到位
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -159,7 +163,7 @@ export function CoverPickerModal({
             onKeyDown={(e) => {
               if (e.key === 'Enter') runSearch(keyword.trim(), 0, false)
             }}
-            placeholder="输入游戏名称搜索百度图片"
+            placeholder="游戏名 + 平台 + 封面，例如：黑神话 悟空 PC 游戏封面"
             spellCheck={false}
             className="h-9 w-full rounded-lg border border-line bg-panel px-9 text-[13px] text-ink outline-none placeholder:text-white/25 focus:border-gold/50"
           />
@@ -177,9 +181,9 @@ export function CoverPickerModal({
               return
             }
             window.api?.openBaiduPage(kw)
-            notify('已打开百度图片网页，右键图片即可设为封面')
+            notify('已打开百度图片网页，鼠标移到图片上点「设为封面」即可')
           }}
-          title="打开真实百度图片网页，右键任意图片设为封面"
+          title="打开真实百度图片网页，鼠标移到图片上点「设为封面」"
         >
           <IconExternal className="h-4 w-4" />
           网页中挑选
@@ -191,7 +195,7 @@ export function CoverPickerModal({
           <div className="mb-3 flex items-center gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11.5px] text-muted">
             当前封面
             <Cover file={currentCover} name={gameName} className="h-10 w-[66px]" />
-            <span>右键下方任意图片可替换</span>
+            <span>点任意图片上的「设为封面」即可替换</span>
           </div>
         ) : null}
 
@@ -221,26 +225,25 @@ export function CoverPickerModal({
           <>
             <div className="mb-2 flex items-center justify-between text-[11.5px] text-muted">
               <span>百度图片 · 约 {total || results.length} 张结果</span>
-              <span>右键图片 → 设为当前游戏封面</span>
+              <span>鼠标移到图片上 → 点「设为封面」</span>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
               {results.map((item, i) => (
                 <div
                   key={item.thumb + i}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    const x = Math.min(e.clientX, window.innerWidth - 240)
-                    const y = Math.min(e.clientY, window.innerHeight - 120)
-                    setMenu({ x, y, item })
-                  }}
+                  onContextMenu={(e) => e.preventDefault()}
                   data-testid="cover-tile"
-                  className="group relative aspect-[2/3] cursor-context-menu overflow-hidden rounded-lg border border-white/[0.08] bg-[#0e0e12] transition-colors hover:border-gold/50"
+                  className="group relative aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-[#0e0e12] transition-colors hover:border-gold/60"
                   title={item.title || '百度图片'}
                 >
                   <Thumb item={item} />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-1 bg-gradient-to-t from-black/80 to-transparent px-2 pb-2 pt-6 opacity-0 transition-all group-hover:translate-y-0 group-hover:opacity-100">
-                    <span className="text-[10.5px] text-white/75">右键设为封面</span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => applyCover(item)}
+                    className="absolute inset-x-2 bottom-2 hidden h-8 items-center justify-center rounded-md bg-gold text-[12px] font-semibold text-[#15130c] shadow-[0_6px_18px_rgba(0,0,0,0.5)] transition-colors hover:bg-[#f1d284] group-hover:flex"
+                  >
+                    设为封面
+                  </button>
                   {applying === (item.full || item.thumb) ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70">
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
@@ -266,41 +269,8 @@ export function CoverPickerModal({
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.07] px-5 py-3 text-[11.5px] text-muted">
         <span>图片会下载到本地保存，之后原链接失效也不影响显示</span>
-        <span className="hidden sm:inline">Tip：右键菜单里选择「设为当前游戏封面」</span>
+        <span className="hidden sm:inline">默认关键词已带上平台名，搜出来更贴脸</span>
       </div>
-
-      {menu ? (
-        <>
-          <div
-            className="fixed inset-0 z-[70]"
-            onClick={() => setMenu(null)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              setMenu(null)
-            }}
-          />
-          <div
-            className="fixed z-[71] w-[232px] overflow-hidden rounded-xl border border-white/12 bg-[#1c1c23] p-1 shadow-[0_16px_40px_rgba(0,0,0,0.6)]"
-            style={{ left: menu.x, top: menu.y }}
-          >
-            <div className="truncate px-2.5 py-1.5 text-[10.5px] text-white/35">
-              {menu.item.title || '百度图片'}
-            </div>
-            <button
-              onClick={() => applyCover(menu.item)}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-ink transition-colors hover:bg-gold/15 hover:text-gold"
-            >
-              <IconCheck className="h-4 w-4" />
-              设为当前游戏封面
-            </button>
-            <div className="px-2.5 pb-1.5 pt-1 text-[10.5px] text-white/30">
-              {menu.item.width && menu.item.height
-                ? `${menu.item.width} × ${menu.item.height}`
-                : ' '}
-            </div>
-          </div>
-        </>
-      ) : null}
     </Modal>
   )
 }

@@ -107,12 +107,14 @@ export function Select({
   value,
   onChange,
   options,
+  groups,
   className = '',
   ariaLabel,
 }: {
   value: string
   onChange: (v: string) => void
-  options: { value: string; label: string }[]
+  options?: { value: string; label: string }[]
+  groups?: { label: string; items: string[] }[]
   className?: string
   ariaLabel?: string
 }) {
@@ -124,10 +126,19 @@ export function Select({
         onChange={(e) => onChange(e.target.value)}
         className="h-10 w-full appearance-none rounded-xl border border-line bg-panel-2 pl-3 pr-8 text-[13px] text-ink outline-none transition-colors hover:border-white/20 focus:border-gold/50"
       >
-        {options.map((o) => (
+        {(options || []).map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
+        ))}
+        {groups?.map((g) => (
+          <optgroup key={g.label} label={g.label} className="bg-panel-2 text-muted">
+            {g.items.map((p) => (
+              <option key={p} value={p} className="text-ink">
+                {p}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       <IconChevron className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />

@@ -1,16 +1,21 @@
 {
   "name": "gameshelf",
   "productName": "GameShelf",
-  "version": "1.0.0",
+  "version": "1.6.0",
   "private": true,
   "description": "极简个人游戏记录管理器",
+  "author": {
+    "name": "GameShelf",
+    "email": "stan-hypnos@users.noreply.github.com"
+  },
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
     "electron": "electron .",
-    "dist": "npm run build && electron-builder --dir"
+    "dist": "npm run build && electron-builder --dir",
+    "pack:win": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {},
   "devDependencies": {
@@ -46,9 +51,30 @@
       ]
     },
     "win": {
+      "icon": "build/icon.png",
       "target": [
-        "dir"
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "GameShelf",
+      "uninstallDisplayName": "GameShelf ${version}",
+      "artifactName": "GameShelf-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
     }
   }
 }
+
+
+

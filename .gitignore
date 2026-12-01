@@ -5,3 +5,6 @@ release/
 *.log
 build/icon-1024.png
 
+
+.e2e-*/
+

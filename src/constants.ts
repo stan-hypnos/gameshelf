@@ -1,21 +1,42 @@
 import type { GradeKey, SortKey } from './types'
 
-export const PLATFORMS = [
-  'PC',
-  'PS5',
-  'PS4',
-  'PS3',
-  'PS2',
-  'PS1',
-  'Nintendo Switch',
-  'Nintendo Switch 2',
-  'Xbox Series X/S',
-  'Xbox One',
-  'Xbox 360',
-  'iOS',
-  'Android',
-  '其他',
-] as const
+/** 平台按机种分组，表单与筛选都用同一份，避免两处各写一遍 */
+export const PLATFORM_GROUPS: { label: string; items: string[] }[] = [
+  {
+    label: 'PC 与电脑老平台',
+    items: ['PC', 'DOS', 'PC-98', 'MSX', 'Amiga'],
+  },
+  {
+    label: '任天堂 · 家用机',
+    items: ['FC', 'SFC', 'N64', 'NGC', 'Wii', 'Wii U', 'Nintendo Switch', 'Nintendo Switch 2'],
+  },
+  {
+    label: '任天堂 · 掌机',
+    items: ['GB', 'GBC', 'GBA', 'NDS', '3DS'],
+  },
+  {
+    label: '世嘉',
+    items: ['MD', 'SS', 'DC', 'GG'],
+  },
+  {
+    label: '索尼',
+    items: ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP', 'PSV'],
+  },
+  {
+    label: '微软',
+    items: ['Xbox', 'Xbox 360', 'Xbox One', 'Xbox Series X/S'],
+  },
+  {
+    label: '街机',
+    items: ['街机', 'NEOGEO'],
+  },
+  {
+    label: '其他',
+    items: ['iOS', 'Android', '其他'],
+  },
+]
+
+export const PLATFORMS: readonly string[] = PLATFORM_GROUPS.flatMap((g) => g.items)
 
 export const GENRES = [
   'RPG',
@@ -33,6 +54,8 @@ export const GENRES = [
   '竞速',
   '体育',
   '格斗',
+  '横版过关',
+  '射击',
   '解谜',
   '音乐节奏',
   '视觉小说',

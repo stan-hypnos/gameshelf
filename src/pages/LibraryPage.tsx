@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { GENRES, GRADES, PLATFORMS, SCORE_OPTIONS, SORT_OPTIONS } from '../constants'
+import { GENRES, GRADES, PLATFORM_GROUPS, SCORE_OPTIONS, SORT_OPTIONS } from '../constants'
+import { useDensity } from '../lib/density'
 import { filterGames, sortGames } from '../lib/utils'
-import type { Filters, Game, GradeKey, SortKey } from '../types'
+import type { Density, Filters, Game, GradeKey, SortKey } from '../types'
+import { DensitySwitch } from '../components/DensitySwitch'
 import { GameCard } from '../components/GameCard'
 import {
   Button,
@@ -24,6 +26,12 @@ const EMPTY: Filters = {
   completion: 'all',
 }
 
+const GRID_CLASS: Record<Density, string> = {
+  sm: 'grid-cols-4 gap-x-2.5 gap-y-4 sm:grid-cols-6 md:grid-cols-7 lg:grid-cols-8 xl:grid-cols-9 2xl:grid-cols-11',
+  md: 'grid-cols-3 gap-x-3.5 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8',
+  lg: 'grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6',
+}
+
 export function LibraryPage({
   games,
   ready,
@@ -38,6 +46,8 @@ export function LibraryPage({
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [sort, setSort] = useState<SortKey>('recent')
   const [panelOpen, setPanelOpen] = useState(false)
+  const [density, setDensity] = useDensity()
+
 
   const filtered = useMemo(() => sortGames(filterGames(games, filters), sort), [games, filters, sort])
 
@@ -101,6 +111,7 @@ export function LibraryPage({
         </div>
 
         <div className="flex items-center gap-2">
+          <DensitySwitch value={density} onChange={setDensity} className="shrink-0" />
           <Button
             variant={activeCount ? 'soft' : 'ghost'}
             onClick={() => setPanelOpen((v) => !v)}
@@ -133,7 +144,8 @@ export function LibraryPage({
                 ariaLabel="按平台筛选"
                 value={filters.platform}
                 onChange={(v) => setFilters((f) => ({ ...f, platform: v }))}
-                options={[{ value: '', label: '全部平台' }, ...PLATFORMS.map((p) => ({ value: p, label: p }))]}
+                options={[{ value: '', label: '全部平台' }]}
+                groups={PLATFORM_GROUPS}
               />
             </div>
             <div>
@@ -230,11 +242,11 @@ export function LibraryPage({
 
       <div className="mt-6">
         {!ready ? (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
+          <div className={`grid ${GRID_CLASS[density]}`}>
+            {Array.from({ length: density === 'sm' ? 12 : density === 'md' ? 8 : 6 }).map((_, i) => (
               <div key={i} className="animate-pulse">
-                <div className="aspect-[2/3] w-full rounded-[11px] bg-white/[0.04]" />
-                <div className="mt-2 h-3 w-2/3 rounded bg-white/[0.04]" />
+                <div className="aspect-[2/3] w-full rounded-[9px] bg-white/[0.04]" />
+                <div className="mt-1.5 h-3 w-2/3 rounded bg-white/[0.04]" />
               </div>
             ))}
           </div>
@@ -249,9 +261,9 @@ export function LibraryPage({
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6">
+          <div className={`grid ${GRID_CLASS[density]}`}>
             {filtered.map((g) => (
-              <GameCard key={g.id} game={g} onOpen={onOpen} />
+              <GameCard key={g.id} game={g} density={density} onOpen={onOpen} />
             ))}
           </div>
         )}

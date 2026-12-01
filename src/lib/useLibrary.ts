@@ -115,6 +115,29 @@ export function useLibrary() {
     [games, commit],
   )
 
+  /** 跨等级拖动：改等级 + 落到目标等级的具体位置；grade 传 '' 表示取消评级 */
+  const moveGameToGrade = useCallback(
+    async (id: string, grade: string, orderedIds: string[]) => {
+      const map = new Map(orderedIds.map((x, i) => [x, i]))
+      const next: Game[] = games.map((g) => {
+        if (g.id === id) return { ...g, grade: grade as Game['grade'], rank: map.get(id) ?? 0 }
+        if (g.grade === grade && map.has(g.id)) return { ...g, rank: map.get(g.id)! }
+        return g
+      })
+      await commit(normalizeRanks(next))
+    },
+    [games, commit],
+  )
+
+  /** 浮动改评分：只动分数，不动等级与排名 */
+  const setGameScore = useCallback(
+    async (id: string, score: number | null) => {
+      const next = games.map((g) => (g.id === id ? { ...g, score, updatedAt: Date.now() } : g))
+      await commit(next)
+    },
+    [games, commit],
+  )
+
   const importGames = useCallback(
     async (items: Game[], mode: 'merge' | 'overwrite'): Promise<ImportOutcome> => {
       let added = 0
@@ -157,6 +180,8 @@ export function useLibrary() {
     updateGame,
     removeGame,
     setGradeOrder,
+    moveGameToGrade,
+    setGameScore,
     importGames,
   }
 }

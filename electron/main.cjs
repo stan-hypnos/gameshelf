@@ -136,6 +136,10 @@ function createMainWindow() {
   })
   win.on('closed', () => {
     mainWindow = null
+    // 主窗口关掉就代表退出应用；百度图片那个独立窗口必须一起关，
+    // 否则它会独自把进程续命，下次双击只会命中单实例锁、什么都不显示。
+    if (baiduPageWindow && !baiduPageWindow.isDestroyed()) baiduPageWindow.destroy()
+    baiduPageWindow = null
   })
   return win
 }
@@ -214,14 +218,13 @@ ipcMain.handle('cover:readMany', async (_e, files) => {
   return out
 })
 
-// ---------- 百度图片网页窗口（真实页面 + 右键设为封面） ----------
+// ---------- 百度图片网页窗口（真实页面 + 悬停「设为封面」按钮） ----------
 function openBaiduPage(keyword) {
   const kw = String(keyword || '').trim()
+  const targetUrl = `https://image.baidu.com/search/index?tn=baiduimage&word=${encodeURIComponent(kw)}`
   if (baiduPageWindow && !baiduPageWindow.isDestroyed()) {
     baiduPageWindow.focus()
-    baiduPageWindow.loadURL(
-      `https://image.baidu.com/search/index?tn=baiduimage&word=${encodeURIComponent(kw)}`
-    )
+    baiduPageWindow.loadURL(targetUrl)
     return
   }
   const win = new BrowserWindow({
@@ -230,6 +233,7 @@ function openBaiduPage(keyword) {
     title: `百度图片 - ${kw}`,
     backgroundColor: '#ffffff',
     webPreferences: {
+      preload: path.join(__dirname, 'preload-baidu.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -237,26 +241,33 @@ function openBaiduPage(keyword) {
     },
   })
   baiduPageWindow = win
-  let loadToken = 0
   win.on('closed', () => {
     baiduPageWindow = null
   })
-  win.webContents.on('did-start-loading', () => {
-    loadToken += 1
-  })
   win.webContents.on('did-finish-load', () => {
-    const token = loadToken
-    if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] loaded token', token)
+    if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] loaded', kw)
     injectBaiduBanner(win, kw)
-    armBaiduPicker(win, token, () => loadToken)
+    injectBaiduPicker(win)
+    if (process.env.GS_DEBUG_BAIDU) {
+      win.webContents
+        .executeJavaScript('typeof window.gsBaiduPick + "|" + typeof window.__gsPickerReady')
+        .then((v) => console.log('[baidupage] state', v))
+        .catch((e) => console.log('[baidupage] state err', e && e.message))
+    }
   })
-  win.loadURL(
-    `https://image.baidu.com/search/index?tn=baiduimage&word=${encodeURIComponent(kw)}`
-  )
+  win.webContents.on('preload-error', (_e, p, err) => {
+    console.log('[baidupage] preload error', p, err && err.message)
+  })
+  win.webContents.on('console-message', (event, level, message) => {
+    if (!process.env.GS_DEBUG_BAIDU) return
+    const text = (event && event.message) || (typeof message === 'string' ? message : '')
+    if (text && String(text).startsWith('[gs]')) console.log('[baidupage][console]', String(text))
+  })
+  win.loadURL(targetUrl)
 }
 
 function injectBaiduBanner(win, kw) {
-  const bannerText = `右键点击图片 → 设为当前游戏封面（${kw}）`
+  const bannerText = `鼠标移到图片上 → 点「设为封面」，一次完成（${kw}）`
   win.webContents
     .executeJavaScript(
       `(function(){
@@ -266,7 +277,7 @@ function injectBaiduBanner(win, kw) {
         var bar = document.createElement('div');
         bar.id = '__gs_banner';
         bar.textContent = ${JSON.stringify(bannerText)};
-        bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:10px;z-index:2147483647;' +
+        bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:2147483647;' +
           'background:rgba(17,17,20,.92);color:#f3e6c8;border:1px solid rgba(233,196,106,.5);' +
           'padding:8px 16px;border-radius:999px;font:13px/1.4 -apple-system,"PingFang SC",sans-serif;' +
           'box-shadow:0 6px 24px rgba(0,0,0,.35);pointer-events:none;';
@@ -278,33 +289,71 @@ function injectBaiduBanner(win, kw) {
     .catch(() => {})
 }
 
-// 在页面里挂一个“等右键”的 Promise，主进程直接拿到被点中的图片地址，
-// 不依赖 preload 通道，百度页面自己的右键逻辑也阻止不了（捕获阶段先处理）。
-function armBaiduPicker(win, token, getToken) {
+// 鼠标悬停在任意图片上时，在这张图右上角浮出「设为封面」按钮；
+// 点一下即通过 preload 通道把图片地址回传主进程，不需要右键、也没有弹出菜单。
+function injectBaiduPicker(win) {
   if (win.isDestroyed()) return
   win.webContents
     .executeJavaScript(
-      `new Promise(function(resolve){
-        function onContext(e) {
-          var img = e.target && e.target.closest ? e.target.closest('img') : null;
-          if (!img) return;
-          var src = img.currentSrc || img.src || img.getAttribute('data-imgurl') || '';
-          if (!src || src.indexOf('data:') === 0) return;
-          e.preventDefault();
-          e.stopPropagation();
-          window.removeEventListener('contextmenu', onContext, true);
-          resolve(src);
+      `(function(){
+        if (window.__gsPickerReady) return;
+        window.__gsPickerReady = true;
+        var btn = document.createElement('button');
+        btn.id = '__gs_pick_btn';
+        btn.type = 'button';
+        btn.textContent = '设为封面';
+        btn.style.cssText = 'position:fixed;display:none;z-index:2147483647;padding:7px 14px;border:0;border-radius:9px;' +
+          'background:#e9c46a;color:#15130c;font:600 13px/1 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;' +
+          'box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;';
+        document.documentElement.appendChild(btn);
+        var src = '';
+        var busy = false;
+        btn.addEventListener('click', function(ev){
+          ev.preventDefault();
+          ev.stopPropagation();
+          console.log('[gs] click-attempt src=' + (src ? src.slice(0, 40) : 'EMPTY'));
+          if (!src || busy) return;
+          busy = true;
+          console.log('[gs] click ' + src.slice(0, 60));
+          try { if (window.gsBaiduPick) window.gsBaiduPick(src); } catch (err) {}
+          btn.textContent = '已设为封面 ✓';
+          setTimeout(function(){ busy = false; btn.textContent = '设为封面'; btn.style.display = 'none'; }, 900);
+        }, true);
+        function hideNow(){ clearTimeout(softTimer); btn.style.display = 'none'; src = ''; }
+        var softTimer = null;
+        function softHide(){ clearTimeout(softTimer); softTimer = setTimeout(hideNow, 420); }
+        function keepOpen(){ clearTimeout(softTimer); }
+        function place(img){
+          var r = img.getBoundingClientRect();
+          if (r.width < 90 || r.height < 90 || r.bottom < 0 || r.top > window.innerHeight) { softHide(); return; }
+          var s = img.getAttribute('data-imgurl') || img.currentSrc || img.src || '';
+          if (!s || s.indexOf('data:') === 0) { softHide(); return; }
+          keepOpen();
+          src = s;
+          btn.style.display = 'block';
+          btn.style.visibility = 'hidden';
+          var bw = btn.offsetWidth || 96;
+          var left = Math.min(Math.max(8, r.right - bw - 8), window.innerWidth - bw - 8);
+          var top = Math.min(Math.max(8, r.bottom - 40), window.innerHeight - 44);
+          btn.style.left = left + 'px';
+          btn.style.top = top + 'px';
+          btn.style.visibility = 'visible';
         }
-        window.addEventListener('contextmenu', onContext, true);
-      })`,
+        document.addEventListener('mousemove', function(ev){
+          var t = ev.target;
+          if (t && t.id === '__gs_pick_btn') { keepOpen(); return; }
+          var img = t && t.closest ? t.closest('img') : null;
+          if (img) place(img); else softHide();
+        }, true);
+        window.addEventListener('scroll', hideNow, true);
+        document.addEventListener('mouseout', function(ev){
+          if (!ev.target || ev.target.tagName !== 'IMG') return;
+          if (ev.relatedTarget && ev.relatedTarget.id === '__gs_pick_btn') { keepOpen(); return; }
+          softHide();
+        }, true);
+      })();`,
       true
     )
-    .then(async (src) => {
-      if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] pick src', String(src).slice(0, 120), 'token ok', getToken() === token)
-      if (!src || win.isDestroyed() || getToken() !== token) return
-      await handleBaiduPick(win, src)
-      armBaiduPicker(win, token, getToken)
-    })
     .catch(() => {})
 }
 
@@ -341,6 +390,14 @@ function toastInBaiduWindow(win, text, style) {
     )
     .catch(() => {})
 }
+
+// 百度窗口里的悬浮按钮 → preload → 这里收图并落盘
+ipcMain.on('baidu:pick', (e, src) => {
+  const win = BrowserWindow.fromWebContents(e.sender)
+  if (!win || win.isDestroyed() || !src) return
+  if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] pick', String(src).slice(0, 120))
+  handleBaiduPick(win, String(src))
+})
 
 ipcMain.handle('cover:openBaiduPage', async (_e, keyword) => {
   if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] open', keyword)
@@ -429,10 +486,21 @@ if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore()
-      mainWindow.focus()
+    // 已有实例可能只剩后台进程（窗口已关），这时必须把窗口重新建出来，
+    // 而不是对着 null 什么都不做，让用户以为程序"点不开"。
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      if (app.isReady()) {
+        mainWindow = createMainWindow()
+      } else {
+        app.once('ready', () => {
+          mainWindow = createMainWindow()
+        })
+      }
+      return
     }
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    if (!mainWindow.isVisible()) mainWindow.show()
+    mainWindow.focus()
   })
 
   app.whenReady().then(() => {
@@ -447,11 +515,22 @@ if (!gotLock) {
   })
 
   app.on('window-all-closed', () => {
-    baidu.disposeEngine()
+    // 清理引擎抛错也不能吞掉 app.quit()，否则进程会变成没有窗口的僵尸
+    try {
+      baidu.disposeEngine()
+    } catch (err) {
+      console.error('[quit] disposeEngine failed', err)
+    }
     if (process.platform !== 'darwin') app.quit()
   })
 
-  app.on('before-quit', () => baidu.disposeEngine())
+  app.on('before-quit', () => {
+    try {
+      baidu.disposeEngine()
+    } catch (err) {
+      console.error('[quit] disposeEngine failed', err)
+    }
+  })
 }
 
 function buildMenu() {
