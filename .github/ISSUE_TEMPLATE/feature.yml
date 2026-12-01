@@ -1,0 +1,16 @@
+name: 💡 功能建议
+description: 想要的新能力
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这个工具只有八个字段，而且故意不加：发行商、发售日、游玩时长、成就、标签、愿望单、好友、Steam 同步。提之前先看一眼 README 里"为什么不加"那一段。
+
+  - type: textarea
+    id: pain
+    attributes:
+      label: 现在哪里别扭
+    validations:
+      required: true
