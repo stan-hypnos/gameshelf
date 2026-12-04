@@ -10,8 +10,10 @@ const OUT_H = 900
 const MAX_ZOOM = 4
 
 type CropState = {
-  /** 刚好铺满画布的缩放比 */
+  /** 刚好铺满画布的缩放比（cover） */
   base: number
+  /** 整张图完整放进画布的缩放比（contain），缩放下限 */
+  min: number
   scale: number
   ox: number
   oy: number
@@ -20,9 +22,9 @@ type CropState = {
 function clampOffsets(st: CropState, iw: number, ih: number) {
   const w = iw * st.scale
   const h = ih * st.scale
-  // 图片必须始终盖满画布，不允许露底
-  st.ox = Math.min(0, Math.max(VW - w, st.ox))
-  st.oy = Math.min(0, Math.max(VH - h, st.oy))
+  // 比画布大：夹住边界，保证不留缝；比画布小：锁在轴上居中，不让人拖到一半悬空
+  st.ox = w <= VW ? (VW - w) / 2 : Math.min(0, Math.max(VW - w, st.ox))
+  st.oy = h <= VH ? (VH - h) / 2 : Math.min(0, Math.max(VH - h, st.oy))
 }
 
 export function CoverCropper({
@@ -48,6 +50,7 @@ export function CoverCropper({
 
   const [loaded, setLoaded] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const [minRatio, setMinRatio] = useState(1)
   const [dragging, setDragging] = useState(false)
   const [applying, setApplying] = useState(false)
 
@@ -115,12 +118,15 @@ export function CoverCropper({
     img.onload = () => {
       imgRef.current = img
       const base = Math.max(VW / img.naturalWidth, VH / img.naturalHeight)
+      const min = Math.min(base, Math.min(VW / img.naturalWidth, VH / img.naturalHeight))
       stRef.current = {
         base,
+        min,
         scale: base,
         ox: (VW - img.naturalWidth * base) / 2,
         oy: (VH - img.naturalHeight * base) / 2,
       }
+      setMinRatio(min / base)
       setLoaded(true)
       requestAnimationFrame(draw)
     }
@@ -145,7 +151,7 @@ export function CoverCropper({
       const st = stRef.current
       const img = imgRef.current
       if (!st || !img) return
-      const s = Math.min(st.base * MAX_ZOOM, Math.max(st.base, nextScale))
+      const s = Math.min(st.base * MAX_ZOOM, Math.max(st.min, nextScale))
       const k = s / st.scale
       st.ox = cx - (cx - st.ox) * k
       st.oy = cy - (cy - st.oy) * k
@@ -209,6 +215,14 @@ export function CoverCropper({
     st.oy = (VH - img.naturalHeight * st.base) / 2
     setZoom(1)
     draw()
+  }
+
+  /** 整张图完整放进封面框，会露出底色，但画面一点不丢 */
+  const fitAll = () => {
+    const st = stRef.current
+    const img = imgRef.current
+    if (!st || !img) return
+    zoomAt(st.min, VW / 2, VH / 2)
   }
 
   const apply = async () => {
@@ -307,22 +321,25 @@ export function CoverCropper({
             <ul className="space-y-2 text-[12px] leading-relaxed text-muted">
               <li>· 按住图片拖动，调整取景位置</li>
               <li>· 滚轮缩放，或拖动下方滑杆</li>
-              <li>· 图片始终铺满封面框，不会出现留白</li>
-              <li>· 确认后按 600×900 存成 JPEG，裁掉的细节不再保留</li>
+              <li>· 往左能一直缩到看清整张图，也可以放大到 4 倍</li>
+              <li>· 缩到小于铺满时两侧会露出深色底，画面一点不丢</li>
+              <li>· 确认后按 600×900 存成 JPEG</li>
             </ul>
           </div>
 
           <div>
             <div className="mb-1.5 flex items-center justify-between text-[11.5px] text-muted">
               <span>缩放</span>
-              <span className="tabular-nums text-ink">{zoom.toFixed(2)}×</span>
+              <span className={`tabular-nums ${zoom < 0.999 ? 'text-gold' : 'text-ink'}`}>
+                {zoom.toFixed(2)}×{zoom < 0.999 ? ' · 未铺满' : ''}
+              </span>
             </div>
             <input
               type="range"
               data-testid="crop-zoom"
-              min={1}
+              min={minRatio}
               max={MAX_ZOOM}
-              step={0.01}
+              step="any"
               value={zoom}
               disabled={!loaded}
               onChange={(e) => {
@@ -332,14 +349,18 @@ export function CoverCropper({
               }}
               className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-[#e9c46a]"
             />
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button variant="soft" onClick={reset} disabled={!loaded} data-testid="crop-reset">
+                铺满封面
+              </Button>
+              <Button variant="soft" onClick={fitAll} disabled={!loaded} data-testid="crop-fit">
+                完整显示
+              </Button>
+            </div>
           </div>
 
-          <Button variant="soft" onClick={reset} disabled={!loaded} data-testid="crop-reset">
-            复位
-          </Button>
-
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            提示：人物、标题字通常在画面中上部，缩到「刚好铺满」再往下拖一点，多半比居中裁切更准。
+            铺满适合绝大多数封面；实在不想切就缩到「未铺满」，整张留着，代价是露出深色底。
           </p>
         </div>
       </div>
