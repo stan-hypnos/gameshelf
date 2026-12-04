@@ -47,9 +47,9 @@ Nothing about publishers, release dates, playtime, achievements, tags, wishlists
 
 ### Covers come from Baidu, and only Baidu
 
-The cover picker runs a real Baidu Image Search inside the app. The default keyword is **game name + platform + game cover**, and results are shown in a 2:3 grid. **Hover any image → a gold "Set as cover" button appears → one click sets it.** The image is then downloaded, re-encoded to JPEG (max edge 900px) and written into `covers/`, so the original URL going dead changes nothing.
+The cover picker runs a real Baidu Image Search inside the app. The default keyword is **game name + platform + game cover**, and results are shown in a 2:3 grid. **Hover any image → a gold "Set as cover" button appears → clicking it opens the crop editor.** Drag the picture to reframe, scroll or use the slider to zoom, double-click to reset: the image always covers the 2:3 frame with no letterboxing, and you see a live shelf preview while you work. Confirm and it is rendered at 600×900, saved as JPEG into `covers/`, so the original URL going dead changes nothing. Nothing is written until you confirm — cancelling leaves no orphan files.
 
-There is also a **"Pick in webpage"** mode: a real Baidu Images browser window opens, and hovering an image there summons the same floating "Set as cover" button, which sends the pick straight back to the form.
+There is also a **"Pick in webpage"** mode: a real Baidu Images browser window opens, and hovering an image there summons the same floating "Set as cover" button, which sends the pick back to the same crop editor. Local image upload goes through it too.
 
 No SteamGridDB, IGDB, RAWG, or Steam API is involved anywhere in this project.
 
@@ -143,9 +143,9 @@ GameShelf **不是**游戏数据库，**不是**启动器，**不是**社区。�
 
 ### 封面只从百度来
 
-选图面板在应用内执行真实的百度图片搜索，默认关键词是**游戏名 + 平台名 + 游戏封面**，2:3 网格展示真实结果。**鼠标悬停在任意图片上会浮出金色「设为封面」按钮，点一下即完成设置。** 选中后下载图片、转存为 JPEG（最长边 900px）写入本地 `covers/`，原链接失效也不影响显示。
+选图面板在应用内执行真实的百度图片搜索，默认关键词是**游戏名 + 平台名 + 游戏封面**，2:3 网格展示真实结果。**鼠标悬停在任意图片上会浮出金色「设为封面」按钮，点一下进入裁剪编辑器。** 按住图片拖动改取景，滚轮或滑杆缩放，双击复位；图片始终铺满 2:3 封面框、不留白边，右侧还有实时「书架效果」预览。确认后按 600×900 渲染成 JPEG 写入本地 `covers/`，原链接失效也不影响显示。**不到确认那一步不落盘**，取消不会留下垃圾文件。
 
-另有**「网页中挑选」**模式：打开真实的百度图片网页窗口，悬停图片同样浮出「设为封面」按钮，点一下就把图回传并保存。
+另有**「网页中挑选」**模式：打开真实的百度图片网页窗口，悬停图片同样浮出「设为封面」按钮，点一下把图发回同一个裁剪编辑器。本地图片上传也走这条流程。
 
 项目里没有 SteamGridDB、IGDB、RAWG、Steam API 的任何代码。
 

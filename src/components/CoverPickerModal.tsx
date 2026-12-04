@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CoverResult } from '../types'
+import { CoverCropper } from './CoverCropper'
 import { Button, Cover, IconExternal, IconSearch, Modal } from './ui'
 
 const thumbCache = new Map<string, string>()
@@ -79,6 +80,8 @@ export function CoverPickerModal({
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [applying, setApplying] = useState<string | null>(null)
+  /** 选中的图先拿回底图，进裁剪编辑器再落盘 */
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
 
   async function runSearch(kw: string, targetPage: number, append: boolean) {
     if (!kw) {
@@ -121,6 +124,7 @@ export function CoverPickerModal({
     setResults([])
     setPage(0)
     setError(null)
+    setCropSrc(null)
     if (gameName.trim()) runSearch(kw, 0, false)
     else setError('先填写游戏名称，再搜索封面')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,14 +132,18 @@ export function CoverPickerModal({
 
   const applyCover = async (item: CoverResult) => {
     if (!window.api || applying) return
-    setApplying(item.full || item.thumb)
-    const r = await window.api.saveCoverFromUrl(item.full || item.thumb)
+    const url = item.full || item.thumb
+    setApplying(url)
+    const r = await window.api.readCoverImage(url)
     setApplying(null)
-    if (r.file) {
-      onPick(r.file)
-    } else {
-      notify(r.error || '封面保存失败，换一张试试', 'err')
+    if (r?.dataUrl) {
+      setCropSrc(r.dataUrl)
+      return
     }
+    // 取不回底图时退回老路子，至少先把封面存下来
+    const fallback = await window.api.saveCoverFromUrl(url)
+    if (fallback.file) onPick(fallback.file)
+    else notify(fallback.error || r?.error || '封面保存失败，换一张试试', 'err')
   }
 
   return (
@@ -144,7 +152,7 @@ export function CoverPickerModal({
         <div className="min-w-0">
           <h2 className="text-[15.5px] font-semibold">百度图片搜索封面</h2>
           <p className="mt-0.5 truncate text-[11.5px] text-muted">
-            搜索结果来自百度图片，鼠标移到图片上点「设为封面」，一步到位
+            鼠标移到图片上点「设为封面」，然后拖动画面调整裁剪位置和大小
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -247,7 +255,7 @@ export function CoverPickerModal({
                   {applying === (item.full || item.thumb) ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70">
                       <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent" />
-                      <span className="text-[11px] text-white/80">保存中…</span>
+                      <span className="text-[11px] text-white/80">载入原图…</span>
                     </div>
                   ) : null}
                 </div>
@@ -269,8 +277,20 @@ export function CoverPickerModal({
 
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-white/[0.07] px-5 py-3 text-[11.5px] text-muted">
         <span>图片会下载到本地保存，之后原链接失效也不影响显示</span>
-        <span className="hidden sm:inline">默认关键词已带上平台名，搜出来更贴脸</span>
+        <span className="hidden sm:inline">点「设为封面」后可拖动、缩放调整裁剪</span>
       </div>
+
+      <CoverCropper
+        open={!!cropSrc}
+        src={cropSrc}
+        gameName={gameName}
+        onCancel={() => setCropSrc(null)}
+        onDone={(file) => {
+          setCropSrc(null)
+          onPick(file)
+        }}
+        notify={notify}
+      />
     </Modal>
   )
 }

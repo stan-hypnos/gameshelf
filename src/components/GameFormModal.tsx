@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GENRES, GRADES, PLATFORM_GROUPS, SCORE_OPTIONS } from '../constants'
 import type { Game, GameDraft } from '../types'
+import { CoverCropper } from './CoverCropper'
 import { CoverPickerModal } from './CoverPickerModal'
 import {
   Button,
@@ -56,6 +57,8 @@ export function GameFormModal({
   const [nameError, setNameError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  /** 待裁剪的底图：本地图片与网页挑选都走这里再落盘 */
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
 
   const draftRef = useRef(draft)
   const initialRef = useRef<string | null>(null)
@@ -73,6 +76,7 @@ export function GameFormModal({
     setNameError(null)
     setSaving(false)
     setPickerOpen(false)
+    setCropSrc(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, game?.id])
 
@@ -84,13 +88,20 @@ export function GameFormModal({
     setDraft((d) => ({ ...d, cover: file }))
   }, [])
 
-  // 在百度网页里右键挑封面后，主进程会把本地文件回传到这里
+  // 在百度网页里挑封面后，主进程会把底图回传到这里，先裁剪再保存
   useEffect(() => {
     if (!open || !window.api) return
-    return window.api.onCoverPicked(({ file }) => {
-      applyCover(file)
-      setPickerOpen(false)
-      notify('封面已保存到本地')
+    return window.api.onCoverPicked(({ file, dataUrl }) => {
+      if (dataUrl) {
+        setPickerOpen(false)
+        setCropSrc(dataUrl)
+        return
+      }
+      if (file) {
+        applyCover(file)
+        setPickerOpen(false)
+        notify('封面已保存到本地')
+      }
     })
   }, [open, applyCover, notify])
 
@@ -116,10 +127,9 @@ export function GameFormModal({
   }
 
   const uploadCover = async () => {
-    const r = await window.api?.uploadCover()
-    if (r?.file) {
-      applyCover(r.file)
-      notify('本地图片已设为封面')
+    const r = await window.api?.pickLocalImage()
+    if (r?.dataUrl) {
+      setCropSrc(r.dataUrl)
     } else if (r?.error) {
       notify(r.error, 'err')
     }
@@ -165,7 +175,7 @@ export function GameFormModal({
               ) : null}
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              封面会下载并保存在本地，原图链接以后失效也不影响。
+              封面会下载并保存在本地，选好图后可拖动调整裁剪，原图链接以后失效也不影响。
             </p>
           </div>
 
@@ -314,6 +324,19 @@ export function GameFormModal({
         onPick={(file) => {
           applyCover(file)
           setPickerOpen(false)
+          notify('封面已保存到本地')
+        }}
+        notify={notify}
+      />
+
+      <CoverCropper
+        open={!!cropSrc}
+        src={cropSrc}
+        gameName={draft.name || game?.name || ''}
+        onCancel={() => setCropSrc(null)}
+        onDone={(file) => {
+          setCropSrc(null)
+          applyCover(file)
           notify('封面已保存到本地')
         }}
         notify={notify}

@@ -1,7 +1,7 @@
 {
   "name": "gameshelf",
   "productName": "GameShelf",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "description": "极简个人游戏记录管理器",
   "author": {

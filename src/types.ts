@@ -60,11 +60,15 @@ export interface ApiShape {
   proxyImage: (url: string) => Promise<{ dataUrl: string | null }>
   saveCoverFromUrl: (url: string) => Promise<{ file?: string; error?: string }>
   saveCoverDataUrl: (dataUrl: string) => Promise<{ file?: string; error?: string }>
+  /** 取回裁剪用的底图（最长边 1600，不裁剪） */
+  readCoverImage: (url: string) => Promise<{ dataUrl: string | null; error?: string }>
+  /** 选本地图片，同样只返回底图，等用户裁剪后再落盘 */
+  pickLocalImage: () => Promise<{ dataUrl?: string; canceled?: boolean; error?: string }>
   uploadCover: () => Promise<{ file?: string; canceled?: boolean; error?: string }>
   deleteCover: (file: string) => Promise<{ ok: boolean }>
   readCovers: (files: string[]) => Promise<Record<string, string>>
   openBaiduPage: (keyword: string) => Promise<{ ok: boolean }>
-  onCoverPicked: (cb: (data: { file: string }) => void) => () => void
+  onCoverPicked: (cb: (data: { file?: string; dataUrl?: string }) => void) => () => void
   exportFile: (payload: {
     defaultName: string
     content: string

@@ -172,6 +172,43 @@ ipcMain.handle('cover:saveDataUrl', async (_e, dataUrl) => {
   }
 })
 
+// 裁剪编辑器用的底图：解码后缩到最长边 1600，只承担预览与导出，不做任何裁剪
+function toCropDataUrl(buf, maxSide = 1600) {
+  const img = nativeImage.createFromBuffer(buf)
+  if (img.isEmpty()) throw new Error('无法解析图片')
+  const s = img.getSize()
+  let out = img
+  if (Math.max(s.width, s.height) > maxSide) {
+    out = s.width >= s.height ? img.resize({ width: maxSide }) : img.resize({ height: maxSide })
+  }
+  return 'data:image/jpeg;base64,' + out.toJPEG(92).toString('base64')
+}
+
+ipcMain.handle('cover:readImage', async (_e, url) => {
+  try {
+    const buf = await baidu.fetchBinary(url)
+    return { dataUrl: toCropDataUrl(buf) }
+  } catch (e) {
+    return { dataUrl: null, error: String((e && e.message) || e) }
+  }
+})
+
+// 本地图片同样先交给裁剪编辑器，不再直接居中裁死
+ipcMain.handle('cover:pickLocal', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: '选择本地封面图片',
+    properties: ['openFile'],
+    filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'] }],
+  })
+  if (res.canceled || !res.filePaths.length) return { canceled: true }
+  try {
+    const buf = fs.readFileSync(res.filePaths[0])
+    return { dataUrl: toCropDataUrl(buf) }
+  } catch (e) {
+    return { error: '图片读取失败：' + String((e && e.message) || e) }
+  }
+})
+
 ipcMain.handle('cover:upload', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
     title: '选择本地封面图片',
@@ -359,17 +396,19 @@ function injectBaiduPicker(win) {
 
 async function handleBaiduPick(win, url) {
   try {
-    const file = await baidu.downloadAndSaveCover(url, coversDir())
-    if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] saved', file)
+    // 只取回底图，实际裁剪交给主窗口的编辑器，用户才能拖动位置和缩放
+    const buf = await baidu.fetchBinary(url)
+    const dataUrl = toCropDataUrl(buf)
+    if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] picked', String(dataUrl).slice(0, 60))
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('cover:picked', { file })
+      mainWindow.webContents.send('cover:picked', { dataUrl })
       if (mainWindow.isMinimized()) mainWindow.restore()
       mainWindow.focus()
     }
-    toastInBaiduWindow(win, '已设为游戏封面 ✓', 'background:#e9c46a;color:#141414')
+    toastInBaiduWindow(win, '已发回主窗口，拖动调整裁剪后保存', 'background:#e9c46a;color:#141414')
   } catch (e) {
-    if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] save error', e && e.message)
-    toastInBaiduWindow(win, '封面保存失败，换一张试试', 'background:#3a1a1d;color:#f0b1ab')
+    if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] pick error', e && e.message)
+    toastInBaiduWindow(win, '这张图取不回来，换一张试试', 'background:#3a1a1d;color:#f0b1ab')
   }
 }
 

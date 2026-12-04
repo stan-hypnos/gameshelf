@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('api', {
   proxyImage: (url) => ipcRenderer.invoke('image:proxy', url),
   saveCoverFromUrl: (url) => ipcRenderer.invoke('cover:saveFromUrl', url),
   saveCoverDataUrl: (dataUrl) => ipcRenderer.invoke('cover:saveDataUrl', dataUrl),
+  readCoverImage: (url) => ipcRenderer.invoke('cover:readImage', url),
+  pickLocalImage: () => ipcRenderer.invoke('cover:pickLocal'),
   uploadCover: () => ipcRenderer.invoke('cover:upload'),
   deleteCover: (file) => ipcRenderer.invoke('cover:delete', file),
   readCovers: (files) => ipcRenderer.invoke('cover:readMany', files),
