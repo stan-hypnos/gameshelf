@@ -77,6 +77,15 @@ export function GameFormModal({
     setSaving(false)
     setPickerOpen(false)
     setCropSrc(null)
+    // 上一次在百度窗口里挑的图可能还没被收下，这里补领
+    let alive = true
+    window.api?.takePendingPick?.().then((r) => {
+      if (!alive || !r?.dataUrl) return
+      setCropSrc(r.dataUrl)
+    })
+    return () => {
+      alive = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, game?.id])
 
@@ -92,6 +101,8 @@ export function GameFormModal({
   useEffect(() => {
     if (!open || !window.api) return
     return window.api.onCoverPicked(({ file, dataUrl }) => {
+      // 已经收到实时推送，把待取的清掉，避免下次打开表单又弹一次裁剪
+      window.api?.clearPendingPick?.()
       if (dataUrl) {
         setPickerOpen(false)
         setCropSrc(dataUrl)

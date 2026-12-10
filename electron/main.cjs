@@ -29,6 +29,8 @@ const RENDERER_URL = 'app://gameshelf/index.html'
 
 let mainWindow = null
 let baiduPageWindow = null
+/** 百度窗口挑好、但主窗口还没收下的底图（表单没开着时靠它补上） */
+let pendingPick = null
 
 // ---------- 自定义 app:// 协议：让 IndexedDB 等按安全来源正常工作 ----------
 protocol.registerSchemesAsPrivileged([
@@ -68,6 +70,13 @@ function safeJoin(root, rel) {
   const target = path.resolve(root, '.' + path.sep + rel.replace(/^[\/\\]+/, ''))
   if (!target.startsWith(path.resolve(root) + path.sep) && target !== path.resolve(root)) return null
   return target
+}
+
+/** 封面文件名白名单：必须是普通文件名，明确挡掉 . / .. / 带路径分隔符的东西 */
+function isSafeCoverName(name) {
+  if (typeof name !== 'string' || !name) return false
+  if (name === '.' || name === '..' || name.includes('..')) return false
+  return /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) && !/[\\/]/.test(name)
 }
 
 function registerAppProtocol() {
@@ -130,6 +139,33 @@ function createMainWindow() {
 
   win.once('ready-to-show', () => win.show())
   win.loadURL(process.env.VITE_DEV_SERVER_URL || RENDERER_URL)
+
+  // 渲染进程崩溃时留一个纯黑窗口是最糟的体验：自动重载，连续崩才停下报错
+  let crashCount = 0
+  win.webContents.on('did-finish-load', () => {
+    setTimeout(() => {
+      crashCount = 0
+    }, 20000)
+  })
+  win.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[main] renderer gone:', details && details.reason)
+    if (win.isDestroyed()) return
+    crashCount += 1
+    if (crashCount <= 3) {
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.reload()
+      }, 300)
+    } else {
+      dialog.showMessageBox(win, {
+        type: 'error',
+        title: 'GameShelf 界面反复崩溃',
+        message: '界面已经连续崩溃多次，数据仍然在本地数据库里。',
+        detail: '可以先重新打开应用；如果反复出现，请到数据目录备份后反馈。',
+        buttons: ['确定'],
+      })
+      crashCount = 0
+    }
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
@@ -228,7 +264,7 @@ ipcMain.handle('cover:upload', async () => {
 
 ipcMain.handle('cover:delete', async (_e, file) => {
   try {
-    if (typeof file !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(file)) return { ok: false }
+    if (!isSafeCoverName(file)) return { ok: false }
     const p = path.join(coversDir(), file)
     if (fs.existsSync(p)) fs.unlinkSync(p)
     return { ok: true }
@@ -240,7 +276,7 @@ ipcMain.handle('cover:delete', async (_e, file) => {
 ipcMain.handle('cover:readMany', async (_e, files) => {
   const out = {}
   for (const f of Array.isArray(files) ? files : []) {
-    if (typeof f !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(f)) continue
+    if (!isSafeCoverName(f)) continue
     try {
       const p = path.join(coversDir(), f)
       if (!fs.existsSync(p)) continue
@@ -400,6 +436,8 @@ async function handleBaiduPick(win, url) {
     const buf = await baidu.fetchBinary(url)
     const dataUrl = toCropDataUrl(buf)
     if (process.env.GS_DEBUG_BAIDU) console.log('[baidupage] picked', String(dataUrl).slice(0, 60))
+    // 先存一份待取：万一主窗口那边表单没开着，图也不会白丢
+    pendingPick = { dataUrl, at: Date.now() }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('cover:picked', { dataUrl })
       if (mainWindow.isMinimized()) mainWindow.restore()
@@ -411,6 +449,18 @@ async function handleBaiduPick(win, url) {
     toastInBaiduWindow(win, '这张图取不回来，换一张试试', 'background:#3a1a1d;color:#f0b1ab')
   }
 }
+
+ipcMain.handle('cover:takePending', async () => {
+  const p = pendingPick
+  pendingPick = null
+  if (!p || Date.now() - p.at > 10 * 60 * 1000) return { dataUrl: null }
+  return { dataUrl: p.dataUrl }
+})
+
+ipcMain.handle('cover:clearPending', async () => {
+  pendingPick = null
+  return { ok: true }
+})
 
 function toastInBaiduWindow(win, text, style) {
   if (win.isDestroyed()) return

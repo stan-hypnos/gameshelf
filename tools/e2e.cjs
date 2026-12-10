@@ -4,10 +4,11 @@ const assert = require('assert')
 const { _electron } = require('playwright-core')
 
 const ROOT = path.resolve(__dirname, '..')
-const DATA = '/tmp/gameshelf-e2e'
-const EXPORT_DIR = '/tmp/gameshelf-e2e-export'
-const IMPORT_FILE = '/tmp/gameshelf-e2e-import.json'
-const SHOT = '/tmp/gameshelf-shots'
+// 跨平台：不要用 /tmp，Windows 上 app.setPath 会直接抛 "Path must be absolute"
+const DATA = path.join(ROOT, '.e2e-data')
+const EXPORT_DIR = path.join(ROOT, '.e2e-export')
+const IMPORT_FILE = path.join(ROOT, '.e2e-import', 'import.json')
+const SHOT = path.join(ROOT, '.e2e-shots')
 
 const steps = []
 function step(name, extra = '') {
@@ -35,6 +36,7 @@ async function readDb(win) {
 async function main() {
   for (const d of [DATA, EXPORT_DIR, SHOT]) fs.rmSync(d, { recursive: true, force: true })
   for (const d of [DATA, EXPORT_DIR, SHOT]) fs.mkdirSync(d, { recursive: true })
+  fs.mkdirSync(path.dirname(IMPORT_FILE), { recursive: true })
   fs.rmSync(IMPORT_FILE, { force: true })
 
   const app = await _electron.launch({
@@ -194,11 +196,11 @@ async function main() {
   await win.getByTestId('tab-ranking').click()
   await win.waitForTimeout(200)
   assert.equal(
-    await win.locator('[data-testid=rank-card][data-rank-grade="S"]').count(),
+    await win.locator('[data-testid=rank-card][data-rank-bucket="S"]').count(),
     2,
     'S 级应有 2 款',
   )
-  const sCards = win.locator('[data-testid=rank-card][data-rank-grade="S"]')
+  const sCards = win.locator('[data-testid=rank-card][data-rank-bucket="S"]')
   const beforeOrder = await sCards.evaluateAll((els) =>
     els.map((e) => e.getAttribute('data-rank-id')),
   )
@@ -242,14 +244,18 @@ async function main() {
   await win.screenshot({ path: path.join(SHOT, '06-baidu-results.png') })
   step('百度图片搜索返回真实结果', `${tileCount} 张`)
 
-  await picker.getByTestId('cover-tile').first().click({ button: 'right' })
-  await win.getByRole('button', { name: '设为当前游戏封面' }).click()
-  await win.waitForTimeout(1200)
+  // 悬停出「设为封面」按钮 → 点一下 → 进裁剪器 → 确认
+  const firstTile = picker.getByTestId('cover-tile').first()
+  await firstTile.hover()
+  await firstTile.getByRole('button', { name: '设为封面' }).click({ timeout: 15000 })
+  await win.getByTestId('crop-canvas').waitFor({ timeout: 45000 })
+  await win.getByTestId('crop-apply').click()
+  await win.waitForTimeout(1500)
   const coverSrc = await dialog().locator('img[src^="app://gameshelf/covers/"]').first().getAttribute('src')
   assert.ok(coverSrc, '表单里应显示新封面')
   const coverFile = decodeURIComponent(coverSrc.split('/covers/')[1])
   assert.ok(fs.existsSync(path.join(DATA, 'covers', coverFile)), '封面文件应保存到本地')
-  step('右键选择封面并保存到本地', coverFile)
+  step('悬停设为封面 + 裁剪后保存到本地', coverFile)
 
   await win.getByTestId('save-game').click()
   await dialog().waitFor({ state: 'detached' })
@@ -298,31 +304,62 @@ async function main() {
         .catch(() => null)
     }
     assert.ok(picked, '百度网页里应加载出结果图片')
+
+    // 悬停到图上 → 注入的「设为封面」按钮出现 → 点它
+    // 注意：事件必须派发在 <img> 上，注入的监听是 ev.target.closest('img')；
+    // 派发到 document 时 target 是 document，会被判成「不在图上」
     await baiduPage.evaluate(() => {
       const img = Array.from(document.querySelectorAll('img')).find(
         (i) => (i.src || '').includes('/it/u=') && i.naturalWidth > 200,
       )
-      if (!img) return null
-      img.dispatchEvent(
-        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
-      )
-      return img.src
+      if (img) img.scrollIntoView({ block: 'center' })
     })
-    assert.ok(picked, '百度网页里应能找到可右键的结果图片')
-    assert.ok(picked, '百度网页里应能找到可右键的结果图片')
+    await baiduPage.waitForTimeout(400)
+    const hovered = await baiduPage.evaluate(() => {
+      const img = Array.from(document.querySelectorAll('img')).find(
+        (i) => (i.src || '').includes('/it/u=') && i.naturalWidth > 200,
+      )
+      if (!img) return false
+      const r = img.getBoundingClientRect()
+      img.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          cancelable: true,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2,
+        }),
+      )
+      return true
+    })
+    assert.ok(hovered, '没找到可悬停的结果图片')
+    await baiduPage.waitForTimeout(600)
+    const btnShown = await baiduPage
+      .evaluate(() => {
+        const b = document.getElementById('__gs_pick_btn')
+        return Boolean(b) && b.style.display !== 'none'
+      })
+      .catch(() => false)
+    assert.ok(btnShown, '悬停后应出现「设为封面」按钮')
+    await baiduPage.click('#__gs_pick_btn')
+
+    // 主窗口收到底图后打开裁剪器
+    await win.getByTestId('crop-canvas').waitFor({ timeout: 40000 })
+    await win.getByTestId('crop-apply').click()
+    await win.waitForTimeout(1500)
+
     let formCover = null
     for (let i = 0; i < 20 && !formCover; i++) {
-      await win.waitForTimeout(500)
+      await win.waitForTimeout(400)
       formCover = await dialog()
         .locator('img[src^="app://gameshelf/covers/"]')
         .first()
         .getAttribute('src')
         .catch(() => null)
     }
-    assert.ok(formCover, '网页里右键图片后主窗口应收到封面')
+    assert.ok(formCover, '网页里挑的图应回传到主窗口表单')
     const pickedFile = decodeURIComponent(formCover.split('/covers/')[1])
-    assert.ok(fs.existsSync(path.join(DATA, 'covers', pickedFile)), '网页右键封面应保存到本地')
-    step('百度网页内右键图片也能回传封面', pickedFile)
+    assert.ok(fs.existsSync(path.join(DATA, 'covers', pickedFile)), '网页挑的封面应保存到本地')
+    step('百度网页内悬停挑选封面并回传', pickedFile)
     await baiduPage.close().catch(() => {})
   } else {
     throw new Error('没有打开百度图片网页窗口')

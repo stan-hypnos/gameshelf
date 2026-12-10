@@ -68,6 +68,9 @@ export interface ApiShape {
   deleteCover: (file: string) => Promise<{ ok: boolean }>
   readCovers: (files: string[]) => Promise<Record<string, string>>
   openBaiduPage: (keyword: string) => Promise<{ ok: boolean }>
+  /** 取走「百度窗口里挑好、但主窗口没来得及收」的那张底图 */
+  takePendingPick: () => Promise<{ dataUrl: string | null }>
+  clearPendingPick: () => Promise<{ ok: boolean }>
   onCoverPicked: (cb: (data: { file?: string; dataUrl?: string }) => void) => () => void
   exportFile: (payload: {
     defaultName: string

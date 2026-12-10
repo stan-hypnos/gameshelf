@@ -90,7 +90,7 @@ export function GameDetailModal({
 
             <div className="mt-5">
               <div className="text-[11px] tracking-wide text-muted">个人感想</div>
-              {game.thoughts.trim() ? (
+              {(game.thoughts || '').trim() ? (
                 <p className="mt-2 max-h-[220px] overflow-y-auto whitespace-pre-wrap text-[13.5px] leading-relaxed text-white/85">
                   {game.thoughts}
                 </p>

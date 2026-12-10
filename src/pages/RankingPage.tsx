@@ -81,6 +81,15 @@ function sortNewest(ids: string[], byId: Map<string, Game>) {
   ids.sort((a, b) => byId.get(b)!.createdAt - byId.get(a)!.createdAt)
 }
 
+/** 未评级分组也要认手动顺序，才排得动 */
+function sortUngraded(ids: string[], byId: Map<string, Game>) {
+  ids.sort((a, b) => {
+    const ga = byId.get(a)!
+    const gb = byId.get(b)!
+    return ga.rank - gb.rank || gb.createdAt - ga.createdAt
+  })
+}
+
 function buildBuckets(games: Game[], mode: RankMode): Bucket[] {
   const byId = new Map(games.map((g) => [g.id, g]))
 
@@ -95,7 +104,7 @@ function buildBuckets(games: Game[], mode: RankMode): Bucket[] {
     buckets.forEach((b) => sortGradeBucket(b.ids, byId))
     const ungraded = games.filter((g) => !g.grade).map((g) => g.id)
     if (ungraded.length) {
-      sortNewest(ungraded, byId)
+      sortUngraded(ungraded, byId)
       buckets.push({ key: NONE_KEY, label: '未评级', sub: '还没定等级', ids: ungraded })
     }
     return buckets
@@ -207,12 +216,34 @@ export function RankingPage({
     setDropTarget({ key, anchorId: targetId, after })
   }
 
+  /**
+   * 落在分组的空白处（卡片之间的 gap、行末、组末尾）时，按阅读顺序算插入点。
+   * 之前这里无条件 anchorId=null，等于「松手就扔到组末尾」。
+   */
   const dragOverZone = (e: React.DragEvent, key: string) => {
     e.preventDefault()
     const d = dragRef.current
     if (!d) return
     e.dataTransfer.dropEffect = 'move'
-    setDropTarget({ key, anchorId: null, after: true })
+
+    const zone = e.currentTarget as HTMLElement
+    const cards = Array.from(zone.querySelectorAll<HTMLElement>('[data-rank-id]'))
+    let anchorId: string | null = null
+    let after = true
+    for (const el of cards) {
+      const id = el.getAttribute('data-rank-id')
+      if (!id || id === d.id) continue
+      const r = el.getBoundingClientRect()
+      const sameRow = e.clientY >= r.top && e.clientY <= r.bottom
+      if (e.clientY < r.top || (sameRow && e.clientX < r.left + r.width / 2)) {
+        anchorId = id
+        after = false
+        break
+      }
+      anchorId = id
+      after = true
+    }
+    setDropTarget({ key, anchorId, after })
   }
 
   /** 目标分组按完整数据（含被筛掉的）重排，避免筛选状态下把顺序写乱 */
@@ -232,12 +263,20 @@ export function RankingPage({
     if (unchanged) return
 
     if (target.key === NONE_KEY) {
-      await onMoveGrade(id, '', arr)
-      notify(mode === 'grade' ? '已取消评级' : '已清空评分')
+      try {
+        await onMoveGrade(id, '', arr)
+        notify(mode === 'grade' ? '已取消评级' : '已清空评分')
+      } catch {
+        notify('保存失败，已还原', 'err')
+      }
       return
     }
-    await onMoveGrade(id, target.key, arr)
-    notify(`已移到 ${target.key} 级并保存`)
+    try {
+      await onMoveGrade(id, target.key, arr)
+      notify(`已移到 ${target.key} 级并保存`)
+    } catch {
+      notify('保存失败，已还原', 'err')
+    }
   }
 
   const finishDrag = async () => {
@@ -249,38 +288,43 @@ export function RankingPage({
     setDrop(null)
     if (!d || !t) return
 
-    if (mode === 'grade') {
-      if (t.key === d.fromKey) {
-        const bucket = fullBuckets.find((b) => b.key === t.key)
-        if (!bucket) return
-        const rest = bucket.ids.filter((x) => x !== d.id)
-        let index = rest.length
-        if (t.anchorId) {
-          const at = rest.indexOf(t.anchorId)
-          if (at >= 0) index = at + (t.after ? 1 : 0)
+    try {
+      if (mode === 'grade') {
+        if (t.key === d.fromKey) {
+          const bucket = fullBuckets.find((b) => b.key === t.key)
+          if (!bucket) return
+          const rest = bucket.ids.filter((x) => x !== d.id)
+          let index = rest.length
+          if (t.anchorId) {
+            const at = rest.indexOf(t.anchorId)
+            if (at >= 0) index = at + (t.after ? 1 : 0)
+          }
+          const arr = [...rest]
+          arr.splice(Math.max(0, Math.min(index, rest.length)), 0, d.id)
+          if (bucket.ids.every((x, i) => x === arr[i])) return
+          // 未评级分组的等级值是空字符串，直接传 'none' 会匹配不到任何记录
+          await onReorder(t.key === NONE_KEY ? '' : t.key, arr)
+          notify('排名顺序已保存')
+          return
         }
-        const arr = [...rest]
-        arr.splice(Math.max(0, Math.min(index, rest.length)), 0, d.id)
-        if (bucket.ids.every((x, i) => x === arr[i])) return
-        await onReorder(t.key, arr)
-        notify('排名顺序已保存')
+        await commitOrder(d.id, t)
         return
       }
-      await commitOrder(d.id, t)
-      return
-    }
 
-    // 分数模式：拖到哪一档就改成哪一档的分数；同档不动
-    if (t.key === d.fromKey) return
-    if (t.key === NONE_KEY) {
-      await onSetScore(d.id, null)
-      notify('评分已清空，移到未评分')
-      return
+      // 分数模式：拖到哪一档就改成哪一档的分数；同档不动
+      if (t.key === d.fromKey) return
+      if (t.key === NONE_KEY) {
+        await onSetScore(d.id, null)
+        notify('评分已清空，移到未评分')
+        return
+      }
+      const value = Number(t.key.slice(1))
+      if (!Number.isFinite(value)) return
+      await onSetScore(d.id, value)
+      notify(`评分已改为 ${value.toFixed(1)}`)
+    } catch {
+      notify('保存失败，已还原', 'err')
     }
-    const value = Number(t.key.slice(1))
-    if (!Number.isFinite(value)) return
-    await onSetScore(d.id, value)
-    notify(`评分已改为 ${value.toFixed(1)}`)
   }
 
   const cancelDrag = () => {

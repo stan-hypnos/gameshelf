@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Game, GameDraft } from '../types'
-import { loadGames, putGames, removeGameRecord, replaceAllGames } from './db'
-import { coverUrl, nextRank, normalizeRanks, uid } from './utils'
+import { loadGames, putGames, replaceAllGames, writeGames } from './db'
+import { normalizeRecords } from './normalize'
+import { dupKey, nextRank, normalizeRanks, uid } from './utils'
 
 export interface ImportOutcome {
   added: number
@@ -14,13 +15,24 @@ export function useLibrary() {
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState<string | null>(null)
 
+  /** 最新数据的唯一事实来源：state 更新要等一次渲染，连续操作会读到旧快照 */
+  const gamesRef = useRef<Game[]>([])
+  /** 写盘串行化：两次写并发时，后一次的全量快照会盖掉前一次 */
+  const writeChain = useRef<Promise<void>>(Promise.resolve())
+
+  const applyState = useCallback((next: Game[]) => {
+    gamesRef.current = next
+    setGames(next)
+  }, [])
+
   useEffect(() => {
     let alive = true
     loadGames()
-      .then((list) => {
+      .then((raw) => {
         if (!alive) return
+        const list = normalizeRecords(raw)
         const healed = normalizeRanks(list)
-        setGames(healed)
+        applyState(healed)
         setReady(true)
         if (list.some((g, i) => g.rank !== healed[i]?.rank)) {
           putGames(healed).catch(() => {})
@@ -34,20 +46,38 @@ export function useLibrary() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [applyState])
 
-  const commit = useCallback(async (next: Game[]) => {
-    setGames(next)
-    try {
-      await putGames(next)
-      setStorageError(null)
-    } catch (e) {
-      setStorageError('保存失败：' + String((e as Error)?.message || e))
-    }
-  }, [])
+  const commit = useCallback(
+    async (next: Game[]) => {
+      const prev = gamesRef.current
+      const keep = new Set(next.map((g) => g.id))
+      const removeIds = prev.filter((g) => !keep.has(g.id)).map((g) => g.id)
+      applyState(next)
+
+      const run = writeChain.current.then(() => writeGames(next, removeIds))
+      writeChain.current = run.then(
+        () => undefined,
+        () => undefined,
+      )
+
+      try {
+        await run
+        setStorageError(null)
+      } catch (e) {
+        const msg = '保存失败：' + String((e as Error)?.message || e)
+        // 只有还没有更新的写入覆盖时才回滚，避免把后一次成功的结果也抹掉
+        if (gamesRef.current === next) applyState(prev)
+        setStorageError(msg)
+        throw new Error(msg)
+      }
+    },
+    [applyState],
+  )
 
   const addGame = useCallback(
     async (draft: GameDraft) => {
+      const list = gamesRef.current
       const now = Date.now()
       const game: Game = {
         id: uid(),
@@ -61,20 +91,21 @@ export function useLibrary() {
         thoughts: draft.thoughts,
         createdAt: now,
         updatedAt: now,
-        rank: draft.grade ? nextRank(games, draft.grade) : 0,
+        rank: draft.grade ? nextRank(list, draft.grade) : 0,
       }
-      await commit(normalizeRanks([...games, game]))
+      await commit(normalizeRanks([...list, game]))
       return game
     },
-    [games, commit],
+    [commit],
   )
 
   const updateGame = useCallback(
     async (id: string, patch: Partial<GameDraft>) => {
-      const prev = games.find((g) => g.id === id)
-      if (!prev) return
+      const list = gamesRef.current
+      const prev = list.find((g) => g.id === id)
+      if (!prev) return null
       const gradeChanged = 'grade' in patch && patch.grade !== prev.grade
-      const rank = gradeChanged ? (patch.grade ? nextRank(games, patch.grade) : 0) : prev.rank
+      const rank = gradeChanged ? (patch.grade ? nextRank(list, patch.grade) : 0) : prev.rank
       const updated: Game = {
         ...prev,
         ...patch,
@@ -82,94 +113,106 @@ export function useLibrary() {
         rank,
         updatedAt: Date.now(),
       }
-      await commit(normalizeRanks(games.map((g) => (g.id === id ? updated : g))))
+      await commit(normalizeRanks(list.map((g) => (g.id === id ? updated : g))))
       return updated
     },
-    [games, commit],
+    [commit],
   )
 
   const removeGame = useCallback(
     async (id: string) => {
-      const game = games.find((g) => g.id === id)
-      const next = normalizeRanks(games.filter((g) => g.id !== id))
-      setGames(next)
-      try {
-        await removeGameRecord(id)
-        await putGames(next)
-      } catch (e) {
-        setStorageError('删除失败：' + String((e as Error)?.message || e))
-      }
+      const list = gamesRef.current
+      const game = list.find((g) => g.id === id)
+      // 一个事务里同时完成「删记录」和「其余排名写回」，不会中途只做一半
+      await commit(normalizeRanks(list.filter((g) => g.id !== id)))
       if (game?.cover) window.api?.deleteCover(game.cover)
     },
-    [games],
+    [commit],
   )
 
   const setGradeOrder = useCallback(
     async (grade: string, orderedIds: string[]) => {
+      const target = grade === 'none' ? '' : grade
       const map = new Map(orderedIds.map((id, i) => [id, i]))
-      const next = games.map((g) =>
-        g.grade === grade && map.has(g.id) ? { ...g, rank: map.get(g.id)! } : g,
-      )
+      let changed = false
+      const next = gamesRef.current.map((g) => {
+        if ((g.grade || '') !== target || !map.has(g.id)) return g
+        const rank = map.get(g.id)!
+        if (g.rank === rank) return g
+        changed = true
+        return { ...g, rank }
+      })
+      if (!changed) return
       await commit(next)
     },
-    [games, commit],
+    [commit],
   )
 
   /** 跨等级拖动：改等级 + 落到目标等级的具体位置；grade 传 '' 表示取消评级 */
   const moveGameToGrade = useCallback(
     async (id: string, grade: string, orderedIds: string[]) => {
+      const target = grade === 'none' ? '' : grade
       const map = new Map(orderedIds.map((x, i) => [x, i]))
-      const next: Game[] = games.map((g) => {
-        if (g.id === id) return { ...g, grade: grade as Game['grade'], rank: map.get(id) ?? 0 }
-        if (g.grade === grade && map.has(g.id)) return { ...g, rank: map.get(g.id)! }
+      const next: Game[] = gamesRef.current.map((g) => {
+        if (g.id === id) {
+          return {
+            ...g,
+            grade: target as Game['grade'],
+            rank: map.get(id) ?? 0,
+            updatedAt: Date.now(),
+          }
+        }
+        if ((g.grade || '') === target && map.has(g.id)) {
+          const rank = map.get(g.id)!
+          return g.rank === rank ? g : { ...g, rank }
+        }
         return g
       })
       await commit(normalizeRanks(next))
     },
-    [games, commit],
+    [commit],
   )
 
   /** 浮动改评分：只动分数，不动等级与排名 */
   const setGameScore = useCallback(
     async (id: string, score: number | null) => {
-      const next = games.map((g) => (g.id === id ? { ...g, score, updatedAt: Date.now() } : g))
+      const next = gamesRef.current.map((g) =>
+        g.id === id ? { ...g, score, updatedAt: Date.now() } : g,
+      )
       await commit(next)
     },
-    [games, commit],
+    [commit],
   )
 
   const importGames = useCallback(
     async (items: Game[], mode: 'merge' | 'overwrite'): Promise<ImportOutcome> => {
-      let added = 0
-      let skipped = 0
-
       if (mode === 'overwrite') {
         const list = normalizeRanks(items)
         await replaceAllGames(list)
-        setGames(list)
-        added = list.length
-        return { added, skipped: 0, total: list.length }
+        applyState(list)
+        return { added: list.length, skipped: 0, total: list.length }
       }
 
-      const existingNames = new Set(games.map((g) => g.name.trim().toLowerCase()))
-      const existingIds = new Set(games.map((g) => g.id))
+      const list = gamesRef.current
+      const existingKeys = new Set(list.map((g) => dupKey(g)))
+      const existingIds = new Set(list.map((g) => g.id))
       const incoming: Game[] = []
+      let skipped = 0
       for (const item of items) {
-        const key = item.name.trim().toLowerCase()
-        if (existingIds.has(item.id) || existingNames.has(key)) {
+        const key = dupKey(item)
+        if (existingIds.has(item.id) || existingKeys.has(key)) {
           skipped += 1
           continue
         }
-        existingNames.add(key)
+        existingKeys.add(key)
         existingIds.add(item.id)
         incoming.push(item)
-        added += 1
       }
-      const merged = normalizeRanks([...games, ...incoming])
+      const merged = normalizeRanks([...list, ...incoming])
       await commit(merged)
-      return { added, skipped, total: items.length }
+      return { added: incoming.length, skipped, total: items.length }
     },
-    [games, commit],
+    [commit, applyState],
   )
 
   return {

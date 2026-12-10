@@ -103,7 +103,7 @@ export function StatsPage({
         g.cover ? null : '封面',
         g.score == null ? '评分' : null,
         g.grade ? null : '等级',
-        g.thoughts.trim() ? null : '感想',
+        (g.thoughts || '').trim() ? null : '感想',
         g.platform && g.genre ? null : '平台/类型',
       ].filter((x): x is string => Boolean(x)),
     }))
@@ -116,7 +116,7 @@ export function StatsPage({
     { label: '封面', n: coverCount, d: total },
     { label: '评分', n: rated.length, d: total },
     { label: '等级', n: graded, d: total },
-    { label: '感想', n: games.filter((g) => g.thoughts.trim()).length, d: total },
+    { label: '感想', n: games.filter((g) => (g.thoughts || '').trim()).length, d: total },
   ]
 
   if (!total) {

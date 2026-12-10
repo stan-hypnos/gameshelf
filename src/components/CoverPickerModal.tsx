@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CoverResult } from '../types'
 import { CoverCropper } from './CoverCropper'
 import { Button, Cover, IconExternal, IconSearch, Modal } from './ui'
@@ -83,11 +83,16 @@ export function CoverPickerModal({
   /** 选中的图先拿回底图，进裁剪编辑器再落盘 */
   const [cropSrc, setCropSrc] = useState<string | null>(null)
 
+  /** 请求序号：慢网下旧请求后到，不能盖掉新一轮的结果 */
+  const seqRef = useRef(0)
+
   async function runSearch(kw: string, targetPage: number, append: boolean) {
     if (!kw) {
       setError('请先输入游戏名称或搜索关键词')
       return
     }
+    const my = seqRef.current + 1
+    seqRef.current = my
     if (append) setLoadingMore(true)
     else setLoading(true)
     setError(null)
@@ -98,6 +103,7 @@ export function CoverPickerModal({
       return
     }
     const r = await window.api.searchCovers(kw, targetPage)
+    if (my !== seqRef.current) return
     setLoading(false)
     setLoadingMore(false)
     if (r.error) {

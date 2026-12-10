@@ -106,10 +106,11 @@ The renderer is served over a custom secure protocol (`app://gameshelf`) instead
 
 ```bash
 npm run build
-node tools/e2e.cjs     # 19 end-to-end checks against a real Electron window
+node tools/e2e.cjs          # 19 end-to-end checks against a real Electron window
+node tools/probe-fix172.cjs # targeted checks for the storage/timing fixes
 ```
 
-Covers: required-title guard, create/edit/delete (with confirmation), score/grade independence, detail view, search, combined filters, sorting, drag-to-reorder with persistence, reload persistence, real Baidu results, right-click cover download, JSON export / overwrite import / merge import, CSV export. Tests use a temporary profile and never touch your real library.
+Covers: required-title guard, create/edit/delete (with confirmation), score/grade independence, detail view, search, combined filters, sorting, drag-to-reorder with persistence, reload persistence, real Baidu results, hover-to-pick cover with cropping, JSON export / overwrite import / merge import, CSV export. Tests use a temporary profile and never touch your real library.
 
 ---
 
@@ -193,6 +194,7 @@ Electron 38 · React 18 · TypeScript · Vite 7 · Tailwind CSS 4 · 原生 Inde
 ```bash
 npm run build
 node tools/e2e.cjs     # 19 项端到端检查，真实驱动 Electron 窗口
+node tools/probe-fix172.cjs   # 存储层与时序修复的专项验证
 ```
 
-覆盖：名称必填拦截、新增/编辑/删除（二次确认）、评分与等级独立、详情、搜索、组合筛选、排序、等级内拖动并持久化、刷新后数据仍在、百度真实结果、右键下载封面、JSON 导出/覆盖导入/合并导入、CSV 导出。测试使用临时配置目录，不会碰你的真实数据。
+覆盖：名称必填拦截、新增/编辑/删除（二次确认）、评分与等级独立、详情、搜索、组合筛选、排序、等级内拖动并持久化、刷新后数据仍在、百度真实结果、悬停下载封面并裁剪、JSON 导出/覆盖导入/合并导入、CSV 导出。测试使用临时配置目录，不会碰你的真实数据。

@@ -99,6 +99,11 @@ export function normalizeRanks(games: Game[]): Game[] {
   return games.map((g) => (ranks.has(g.id) ? { ...g, rank: ranks.get(g.id)! } : g))
 }
 
+/** 同名 + 同平台才算重复：不同平台的移植/重制是两条独立条目 */
+export function dupKey(g: { name: string; platform: string }): string {
+  return `${g.name.trim().toLowerCase()}|${(g.platform || '').trim().toLowerCase()}`
+}
+
 export function nextRank(games: Game[], grade: string): number {
   const inGrade = games.filter((g) => g.grade === grade)
   return inGrade.reduce((max, g) => Math.max(max, g.rank + 1), 0)

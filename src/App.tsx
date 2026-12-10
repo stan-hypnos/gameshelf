@@ -56,10 +56,15 @@ export default function App() {
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
-    await lib.removeGame(deleteTarget.id)
-    setDeleteTarget(null)
-    setDetailId(null)
-    notify('已删除这款游戏')
+    try {
+      await lib.removeGame(deleteTarget.id)
+      setDeleteTarget(null)
+      setDetailId(null)
+      notify('已删除这款游戏')
+    } catch (e) {
+      notify('删除失败：' + String((e as Error)?.message || e), 'err')
+      setDeleteTarget(null)
+    }
   }
 
   return (

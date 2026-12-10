@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   deleteCover: (file) => ipcRenderer.invoke('cover:delete', file),
   readCovers: (files) => ipcRenderer.invoke('cover:readMany', files),
   openBaiduPage: (keyword) => ipcRenderer.invoke('cover:openBaiduPage', keyword),
+  takePendingPick: () => ipcRenderer.invoke('cover:takePending'),
+  clearPendingPick: () => ipcRenderer.invoke('cover:clearPending'),
   onCoverPicked: (cb) => {
     const handler = (_e, data) => cb(data)
     ipcRenderer.on('cover:picked', handler)

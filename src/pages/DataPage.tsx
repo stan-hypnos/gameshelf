@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { buildBackup, buildCsv, parseBackup } from '../lib/dataTransfer'
+import { dupKey } from '../lib/utils'
 import type { ImportOutcome } from '../lib/useLibrary'
 import type { Game } from '../types'
 import {
@@ -94,11 +95,13 @@ export function DataPage({
         return
       }
       const parsed = parseBackup(picked.text || '')
-      const existingNames = new Set(games.map((g) => g.name.trim().toLowerCase()))
+      // 同名 + 同平台才算重复，不同平台的移植/重制要能同时存在
+      const existingKeys = new Set(games.map((g) => dupKey(g)))
+      const oldCovers = games.map((g) => g.cover).filter((f): f is string => Boolean(f))
 
       const ready: Game[] = []
       for (const item of parsed) {
-        const willAdd = mode === 'overwrite' || !existingNames.has(item.name.trim().toLowerCase())
+        const willAdd = mode === 'overwrite' || !existingKeys.has(dupKey(item))
         let cover: string | null = null
         if (item.coverData && willAdd && window.api) {
           const saved = await window.api.saveCoverDataUrl(item.coverData)
@@ -109,13 +112,21 @@ export function DataPage({
       }
 
       const outcome = await importGames(ready, mode)
+
+      // 覆盖导入后旧封面没有任何记录引用了，不清理就会一直堆在盘里
+      if (mode === 'overwrite') {
+        const keep = new Set(ready.map((g) => g.cover).filter(Boolean) as string[])
+        for (const f of oldCovers) {
+          if (!keep.has(f)) window.api?.deleteCover(f)
+        }
+      }
       if (mode === 'overwrite') {
         notify(`已覆盖恢复 ${outcome.added} 款游戏`)
       } else {
         notify(
           outcome.added
-            ? `合并导入完成：新增 ${outcome.added} 款${outcome.skipped ? `，跳过同名 ${outcome.skipped} 款` : ''}`
-            : `没有新增，${outcome.skipped} 款同名游戏已跳过`,
+            ? `合并导入完成：新增 ${outcome.added} 款${outcome.skipped ? `，跳过重复 ${outcome.skipped} 款` : ''}`
+            : `没有新增，${outcome.skipped} 款重复游戏已跳过`,
           outcome.added ? 'ok' : 'err',
         )
       }
